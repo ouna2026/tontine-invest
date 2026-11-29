@@ -1,0 +1,174 @@
+<?php
+// On vide l'ancienne session SuperAdmin pour pouvoir se connecter en Admin
+session_start();
+$_SESSION = [];
+session_destroy();
+session_start();
+
+require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../config/session.php';
+
+$erreur = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+  $email = trim($_POST['email'] ?? '');
+  $mdp = $_POST['mot_de_passe'] ?? $_POST['password'] ?? '';
+
+  $stmt = $pdo->prepare("SELECT * FROM utilisateurs WHERE email = ?");
+  $stmt->execute([$email]);
+  $u = $stmt->fetch(PDO::FETCH_ASSOC);
+
+  if ($u && password_verify($mdp, $u['mot_de_passe'])) {
+    // Vérifie le rôle - admin OU superadmin peuvent entrer ici
+    $role = strtolower(trim($u['role'] ?? ''));
+    if ($role === 'admin' || $role === 'superadmin') {
+      if (strtolower($u['statut'] ?? 'actif') === 'bloque') {
+        $erreur = '⛔ Compte bloqué. Contacte le SuperAdmin.';
+      } else {
+        loginUser($u);
+        header("Location: dashboard.php");
+        exit;
+      }
+    } else {
+      $erreur = '⛔ Ce compte est "' . $u['role'] . '", il ne peut pas se connecter ici. Va sur la page ' . $u['role'] . '.';
+    }
+  } else {
+    $erreur = '❌ Email ou mot de passe incorrect.';
+  }
+}
+?>
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Connexion Admin - Tontine Invest</title>
+  <link rel="icon" href="../logo.png">
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: linear-gradient(135deg, #1a0033, #2d0a5e, #4a1a8a);
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 16px
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 24px;
+      padding: 32px;
+      width: 100%;
+      max-width: 400px;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, .3)
+    }
+
+    .logo {
+      width: 80px;
+      height: 80px;
+      border-radius: 20px;
+      object-fit: cover;
+      border: 3px solid #FFC107;
+      margin: 0 auto 14px
+    }
+
+    .card h1 {
+      font-size: 22px
+    }
+
+    .card h1 span {
+      color: #FFC107
+    }
+
+    .card p {
+      color: #6B7280;
+      font-size: 13px;
+      margin: 8px 0 20px
+    }
+
+    label {
+      display: block;
+      text-align: left;
+      font-size: 12px;
+      font-weight: 700;
+      margin: 12px 0 6px
+    }
+
+    input {
+      width: 100%;
+      padding: 13px;
+      border: 1px solid #E5E7EB;
+      border-radius: 12px;
+      font-size: 14px;
+      background: #F9FAFB;
+      outline: none
+    }
+
+    input:focus {
+      border-color: #FFC107;
+      background: #fff
+    }
+
+    .btn {
+      width: 100%;
+      border: 0;
+      border-radius: 12px;
+      padding: 14px;
+      font-weight: 800;
+      font-size: 15px;
+      cursor: pointer;
+      background: #FFC107;
+      color: #000;
+      margin-top: 18px
+    }
+
+    .err {
+      background: #FEE2E2;
+      color: #991B1B;
+      padding: 12px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 12px
+    }
+
+    .back {
+      display: block;
+      margin-top: 16px;
+      font-size: 13px;
+      color: #6B7280;
+      text-decoration: none
+    }
+
+    .back:hover {
+      color: #000
+    }
+  </style>
+</head>
+
+<body>
+  <div class="card">
+    <img src="../logo.png" class="logo" onerror="this.style.display='none'">
+    <h1>Connexion <span>Admin</span></h1>
+    <p>Connecte-toi pour gérer les adhérents et les projets</p>
+    <?php if ($erreur): ?><div class="err"><?= $erreur ?></div><?php endif; ?>
+    <form method="POST">
+      <label>Email</label>
+      <input type="email" name="email" required value="admin@tontine.ml" placeholder="admin@tontine.ml">
+      <label>Mot de passe</label>
+      <input type="password" name="mot_de_passe" required value="123456" placeholder="••••••••">
+      <button class="btn">🚀 Se connecter</button>
+    </form>
+    <a href="../index.php" class="back">← Retour à l'accueil</a>
+    <p style="font-size:11px;color:#9CA3AF;margin-top:14px">TONTINE INVEST — Bamako</p>
+  </div>
+</body>
+
+</html>
