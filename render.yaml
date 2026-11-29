@@ -1,0 +1,6 @@
+services:
+    - type: web
+    name: tontine-invest
+    env: docker
+    plan: free
+    dockerfilePath: ./tontine-invest/Dockerfile
