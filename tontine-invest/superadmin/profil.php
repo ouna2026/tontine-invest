@@ -4,21 +4,28 @@ require_once __DIR__ . '/../config/session.php';
 requireLogin('superadmin');
 $user = currentUser();
 $ok = '';
+$err = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $nom = trim($_POST['nom']);
-    $tel = trim($_POST['telephone']);
-    $photo = $user['photo'];
-    if (!empty($_FILES['photo']['name'])) {
+    $nom = trim($_POST['nom'] ?? '');
+    $tel = trim($_POST['telephone'] ?? '');
+    $photo = $user['photo'] ?? '';
+    if (!empty($_FILES['photo']['name']) && $_FILES['photo']['error'] === UPLOAD_ERR_OK) {
         $dir = __DIR__ . '/uploads/';
         if (!is_dir($dir)) mkdir($dir, 0777, true);
-        $photo = 'uploads/' . time() . '_' . basename($_FILES['photo']['name']);
-        move_uploaded_file($_FILES['photo']['tmp_name'], __DIR__ . '/' . $photo);
-        $_SESSION['user_photo'] = $photo;
+        $newPhoto = 'uploads/' . time() . '_' . basename($_FILES['photo']['name']);
+        if (move_uploaded_file($_FILES['photo']['tmp_name'], __DIR__ . '/' . $newPhoto)) {
+            $photo = $newPhoto;
+            $_SESSION['user_photo'] = $photo;
+        }
     }
-    $pdo->prepare("UPDATE utilisateurs SET nom=?, telephone=?, photo=? WHERE id=?")->execute([$nom, $tel, $photo, $user['id']]);
-    $_SESSION['user_nom'] = $nom;
-    $ok = 'Profil mis à jour ✓';
-    $user = currentUser();
+    try {
+        $pdo->prepare("UPDATE utilisateurs SET nom=?, telephone=?, photo=? WHERE id=?")->execute([$nom, $tel, $photo, $user['id']]);
+        $_SESSION['user_nom'] = $nom;
+        $ok = 'Profil mis à jour ✓';
+        $user = currentUser();
+    } catch (PDOException $e) {
+        $err = 'Erreur lors de la mise à jour : ' . $e->getMessage();
+    }
 }
 ?>
 <!DOCTYPE html>
@@ -42,8 +49,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
             <nav class="nav"><a href="dashboard.php">📊 Tableau de bord</a><a href="projets.php">📁 Projets</a><a href="utilisateurs.php">👥 Utilisateurs</a><a href="profil.php" class="active">👤 Mon Profil</a></nav>
             <a href="../logout.php" class="btn btn-red">Déconnexion</a>
-            <div class="user-mini"><img src="<?= htmlspecialchars($user['photo']) ?>" class="avatar" onerror="this.src='../logo.png'">
-                <div><b style="font-size:13px"><?= htmlspecialchars($user['nom']) ?></b><br><small style="color:#FFC107">SuperAdmin</small></div>
+            <div class="user-mini"><img src="<?= htmlspecialchars($user['photo'] ?? '') ?>" class="avatar" onerror="this.src='../logo.png'">
+                <div><b style="font-size:13px"><?= htmlspecialchars($user['nom'] ?? '') ?></b><br><small style="color:#FFC107">SuperAdmin</small></div>
             </div>
         </aside>
         <main class="main">
@@ -54,20 +61,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div><button class="menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
             </div>
             <div class="card" style="max-width:500px;margin-top:16px">
-                <div style="text-align:center"><img src="<?= htmlspecialchars($user['photo']) ?>" style="width:90px;height:90px;border-radius:50%;object-fit:cover;border:3px solid #FFC107" onerror="this.src='../logo.png'">
-                    <h3 style="margin-top:10px"><?= htmlspecialchars($user['nom']) ?></h3><small><?= htmlspecialchars($user['email']) ?></small>
+                <div style="text-align:center"><img src="<?= htmlspecialchars($user['photo'] ?? '') ?>" style="width:90px;height:90px;border-radius:50%;object-fit:cover;border:3px solid #FFC107" onerror="this.src='../logo.png'">
+                    <h3 style="margin-top:10px"><?= htmlspecialchars($user['nom'] ?? '') ?></h3><small><?= htmlspecialchars($user['email'] ?? '') ?></small>
                 </div>
                 <?php if ($ok): ?><p style="background:#D1FAE5;color:#059669;padding:10px;border-radius:10px;margin-top:12px;font-size:13px"><?= $ok ?></p><?php endif; ?>
-                <form method="POST" enctype="multipart/form-data" style="margin-top:14px"><label>Nom</label><input name="nom" value="<?= htmlspecialchars($user['nom']) ?>" required><label>Téléphone</label><input name="telephone" value="<?= htmlspecialchars($user['photo']) ?>"><label>Nouvelle photo</label><input type="file" name="photo" accept="image/*"><button class="btn btn-gold" style="width:100%;margin-top:12px">Mettre à jour</button></form>
+                <?php if ($err): ?><p style="background:#FEE2E2;color:#B91C1C;padding:10px;border-radius:10px;margin-top:12px;font-size:13px"><?= htmlspecialchars($err) ?></p><?php endif; ?>
+                <form method="POST" enctype="multipart/form-data" style="margin-top:14px">
+                    <label>Nom</label>
+                    <input name="nom" value="<?= htmlspecialchars($user['nom'] ?? '') ?>" required>
+                    <label>Téléphone</label>
+                    <input name="telephone" value="<?= htmlspecialchars($user['telephone'] ?? '') ?>" placeholder="+223 66 81 50 86">
+                    <label>Nouvelle photo</label>
+                    <input type="file" name="photo" accept="image/*">
+                    <button class="btn btn-gold" style="width:100%;margin-top:12px">Mettre à jour</button>
+                </form>
             </div>
         </main>
     </div>
     <script>
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('http://localhost:8080/tontine-invest/sw.js', {
-                scope: 'http://localhost:8080/tontine-invest/'
-            })
-        }
         document.addEventListener('click', e => {
             const s = document.getElementById('sidebar'),
                 b = document.querySelector('.menu-btn');
