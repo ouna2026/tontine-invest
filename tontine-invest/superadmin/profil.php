@@ -11,24 +11,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $nom = trim($_POST['nom'] ?? '');
     $tel = trim($_POST['telephone'] ?? '');
     $photo = $user['photo'] ?? '';
+
+    // Nouvelle photo : on la convertit en base64 et on la met en base, pas dans uploads/
     if (!empty($_FILES['photo']['name']) && $_FILES['photo']['error'] === UPLOAD_ERR_OK) {
-        $dir = __DIR__ . '/uploads/';
-        if (!is_dir($dir)) @mkdir($dir, 0777, true);
-        @chmod($dir, 0777);
-        $newPhoto = 'uploads/' . time() . '_' . basename($_FILES['photo']['name']);
-        // Le @ devant cache le Warning "Permission denied" sur Railway
-        if (@move_uploaded_file($_FILES['photo']['tmp_name'], __DIR__ . '/' . $newPhoto)) {
-            $photo = $newPhoto;
-            $_SESSION['user_photo'] = $photo;
+        $tmp = $_FILES['photo']['tmp_name'];
+        $type = mime_content_type($tmp);
+        $allowed = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+        if (in_array($type, $allowed)) {
+            $data = file_get_contents($tmp);
+            // Limite 2 Mo pour ne pas surcharger la base
+            if ($data && strlen($data) < 2000000) {
+                $photo = 'data:' . $type . ';base64,' . base64_encode($data);
+                $_SESSION['user_photo'] = $photo;
+            } else {
+                $err = 'Photo trop lourde (max 2 Mo).';
+            }
+        } else {
+            $err = 'Format de photo non autorisé.';
         }
     }
-    try {
-        $pdo->prepare("UPDATE utilisateurs SET nom=?, telephone=?, photo=? WHERE id=?")->execute([$nom, $tel, $photo, $user['id']]);
-        $_SESSION['user_nom'] = $nom;
-        $ok = 'Profil mis à jour ✓';
-        $user = currentUser();
-    } catch (PDOException $e) {
-        $err = 'Erreur lors de la mise à jour : ' . $e->getMessage();
+
+    if (!$err) {
+        try {
+            $pdo->prepare("UPDATE utilisateurs SET nom=?, telephone=?, photo=? WHERE id=?")->execute([$nom, $tel, $photo, $user['id']]);
+            $_SESSION['user_nom'] = $nom;
+            $ok = 'Profil mis à jour ✓';
+            $user = currentUser();
+        } catch (PDOException $e) {
+            $err = 'Erreur lors de la mise à jour : ' . $e->getMessage();
+        }
     }
 }
 ?>
