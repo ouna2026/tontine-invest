@@ -12,19 +12,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $tel = trim($_POST['telephone'] ?? '');
     $photo = $user['photo'] ?? '';
 
-    // Nouvelle photo : on la convertit en base64 et on la met en base, pas dans uploads/
     if (!empty($_FILES['photo']['name']) && $_FILES['photo']['error'] === UPLOAD_ERR_OK) {
         $tmp = $_FILES['photo']['tmp_name'];
         $type = mime_content_type($tmp);
         $allowed = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
         if (in_array($type, $allowed)) {
             $data = file_get_contents($tmp);
-            // Limite 2 Mo pour ne pas surcharger la base
             if ($data && strlen($data) < 2000000) {
                 $photo = 'data:' . $type . ';base64,' . base64_encode($data);
-                $_SESSION['user_photo'] = $photo;
             } else {
-                $err = 'Photo trop lourde (max 2 Mo).';
+                $err = 'Photo trop lourde (max 2 Mo). Prends une plus petite.';
             }
         } else {
             $err = 'Format de photo non autorisé.';
@@ -34,18 +31,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$err) {
         try {
             $pdo->prepare("UPDATE utilisateurs SET nom=?, telephone=?, photo=? WHERE id=?")->execute([$nom, $tel, $photo, $user['id']]);
+            // On force la session à prendre la NOUVELLE photo, pas l'ancienne
             $_SESSION['user_nom'] = $nom;
+            $_SESSION['user_photo'] = $photo;
+            $_SESSION['photo'] = $photo;
+            $_SESSION['telephone'] = $tel;
+            // On relit directement en base, pas en session
+            $stmt = $pdo->prepare("SELECT * FROM utilisateurs WHERE id=?");
+            $stmt->execute([$user['id']]);
+            $user = $stmt->fetch(PDO::FETCH_ASSOC);
             $ok = 'Profil mis à jour ✓';
-            $user = currentUser();
         } catch (PDOException $e) {
-            $err = 'Erreur lors de la mise à jour : ' . $e->getMessage();
+            $err = 'Erreur : ' . $e->getMessage();
         }
     }
 }
 ?>
 <!DOCTYPE html>
 <html lang="fr">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -55,7 +58,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta name="theme-color" content="#FFC107">
     <link rel="icon" href="../logo.png">
 </head>
-
 <body>
     <div class="layout">
         <aside class="sidebar" id="sidebar">
@@ -70,10 +72,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </aside>
         <main class="main">
             <div class="topbar">
-                <div>
-                    <h1>Mon Profil</h1>
-                    <p>Modifie tes infos</p>
-                </div><button class="menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
+                <div><h1>Mon Profil</h1><p>Modifie tes infos</p></div>
+                <button class="menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
             </div>
             <div class="card" style="max-width:500px;margin-top:16px">
                 <div style="text-align:center"><img src="<?= htmlspecialchars($user['photo'] ?? '') ?>" style="width:90px;height:90px;border-radius:50%;object-fit:cover;border:3px solid #FFC107" onerror="this.src='../logo.png'">
@@ -82,12 +82,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <?php if ($ok): ?><p style="background:#D1FAE5;color:#059669;padding:10px;border-radius:10px;margin-top:12px;font-size:13px"><?= $ok ?></p><?php endif; ?>
                 <?php if ($err): ?><p style="background:#FEE2E2;color:#B91C1C;padding:10px;border-radius:10px;margin-top:12px;font-size:13px"><?= htmlspecialchars($err) ?></p><?php endif; ?>
                 <form method="POST" enctype="multipart/form-data" style="margin-top:14px">
-                    <label>Nom</label>
-                    <input name="nom" value="<?= htmlspecialchars($user['nom'] ?? '') ?>" required>
-                    <label>Téléphone</label>
-                    <input name="telephone" value="<?= htmlspecialchars($user['telephone'] ?? '') ?>" placeholder="+223 66 81 50 86">
-                    <label>Nouvelle photo</label>
-                    <input type="file" name="photo" accept="image/*">
+                    <label>Nom</label><input name="nom" value="<?= htmlspecialchars($user['nom'] ?? '') ?>" required>
+                    <label>Téléphone</label><input name="telephone" value="<?= htmlspecialchars($user['telephone'] ?? '') ?>" placeholder="+223 66 81 50 86">
+                    <label>Nouvelle photo</label><input type="file" name="photo" accept="image/*">
                     <button class="btn btn-gold" style="width:100%;margin-top:12px">Mettre à jour</button>
                 </form>
             </div>
@@ -101,5 +98,4 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         });
     </script>
 </body>
-
 </html>
