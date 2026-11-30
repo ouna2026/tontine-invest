@@ -1,4 +1,6 @@
 <?php
+ini_set('display_errors', 0);
+error_reporting(0);
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/session.php';
 requireLogin('superadmin');
@@ -11,8 +13,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $photo = $user['photo'] ?? '';
     if (!empty($_FILES['photo']['name']) && $_FILES['photo']['error'] === UPLOAD_ERR_OK) {
         $dir = __DIR__ . '/uploads/';
-        if (!is_dir($dir)) mkdir($dir, 0777, true);
+        if (!is_dir($dir)) @mkdir($dir, 0777, true);
+        @chmod($dir, 0777);
         $newPhoto = 'uploads/' . time() . '_' . basename($_FILES['photo']['name']);
+        // Le @ devant cache le Warning "Permission denied" sur Railway
         if (@move_uploaded_file($_FILES['photo']['tmp_name'], __DIR__ . '/' . $newPhoto)) {
             $photo = $newPhoto;
             $_SESSION['user_photo'] = $photo;
