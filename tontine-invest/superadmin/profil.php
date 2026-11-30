@@ -13,7 +13,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $dir = __DIR__ . '/uploads/';
         if (!is_dir($dir)) mkdir($dir, 0777, true);
         $newPhoto = 'uploads/' . time() . '_' . basename($_FILES['photo']['name']);
-        if (move_uploaded_file($_FILES['photo']['tmp_name'], __DIR__ . '/' . $newPhoto)) {
+        if (@move_uploaded_file($_FILES['photo']['tmp_name'], __DIR__ . '/' . $newPhoto)) {
             $photo = $newPhoto;
             $_SESSION['user_photo'] = $photo;
         }
